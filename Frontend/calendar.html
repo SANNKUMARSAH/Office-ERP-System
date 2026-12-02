@@ -538,8 +538,8 @@
 
         function goBack() {
 
-            window.location.href =
-                "dashboard.html";
+            const demo = new URLSearchParams(location.search).get("demo") === "1";
+            window.location.href = demo ? "dashboard.html?demo=1" : "dashboard.html";
 
         }
 

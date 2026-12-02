@@ -6,21 +6,22 @@
 // API & LOGIN INFORMATION
 // ============================================================
 
-const token = localStorage.getItem("token");
+const demoMode = new URLSearchParams(location.search).get("demo") === "1";
+const token = demoMode ? null : localStorage.getItem("token");
 const API_URL = "http://localhost:5000/api";
 
 const isLoggedIn = localStorage.getItem("isLoggedIn");
 
-const employeeId = localStorage.getItem("employeeId") || "";
-const employeeName = localStorage.getItem("employeeName") || "Employee";
-const userRole = localStorage.getItem("role") || "Employee";
+const employeeId = demoMode ? "DEMO" : localStorage.getItem("employeeId") || "";
+const employeeName = demoMode ? "Office Manager" : localStorage.getItem("employeeName") || "Employee";
+const userRole = demoMode ? "Admin" : localStorage.getItem("role") || "Employee";
 
 
 // ============================================================
 // LOGIN CHECK
 // ============================================================
 
-if (isLoggedIn !== "true") {
+if (!demoMode && isLoggedIn !== "true") {
     window.location.href = "index.html";
 }
 
@@ -53,6 +54,20 @@ const pageContent = document.getElementById("pageContent");
 
 const logoutBtn = document.getElementById("logoutBtn");
 
+if (demoMode) {
+    document.body.classList.add("demo-mode");
+    document.addEventListener("submit", event => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        alert("The demo workspace is read-only.");
+    }, true);
+    logoutBtn.textContent = "Exit demo";
+}
+
+function workspaceFetch(url, options = {}) {
+    return demoMode ? officeDemo.request(url, options) : fetch(url, options);
+}
+
 
 // ============================================================
 // USER INFORMATION
@@ -63,7 +78,7 @@ if (employeeNameElement) {
 }
 
 if (employeeIdElement) {
-    employeeIdElement.textContent = employeeId;
+    employeeIdElement.textContent = demoMode ? "Read-only demo" : employeeId;
 }
 
 if (userAvatar) {
@@ -108,11 +123,9 @@ function getHeaders() {
 
 async function apiRequest(url, options = {}) {
     try {
-        const token = localStorage.getItem("token");
+        const token = demoMode ? null : localStorage.getItem("token");
 
-        console.log("Token available:", !!token);
-
-        const response = await fetch(url, {
+        const response = await workspaceFetch(url, {
             ...options,
             headers: {
                 ...getHeaders(),
@@ -228,11 +241,13 @@ document.querySelectorAll("[data-page]").forEach(menu => {
 function openPage(page) {
 
     setActiveMenu(page);
+    document.getElementById("dateBox").hidden = page !== "dashboard";
 
     switch (page) {
-case "payments":
-    showPayments();
-    break;
+        case "payments":
+            if (userRole === "Admin") showPayments();
+            else showDashboard();
+            break;
 
 
         case "dashboard":
@@ -306,276 +321,128 @@ case "payments":
 
 
 
-function showPayments() {
-    const pageTitle = document.getElementById("pageTitle");
-    const pageDescription = document.getElementById("pageDescription");
-    const dashboardCards = document.getElementById("dashboardCards");
-    const quickActions = document.getElementById("quickActions");
-    const pageContent = document.getElementById("pageContent");
-    const dateBox = document.getElementById("dateBox");
-
-    if (!pageContent) {
-        console.error("pageContent element not found.");
-        return;
+async function showPayments() {
+    pageTitle.textContent = "Payment history";
+    pageDescription.textContent = "Review recorded customer payments.";
+    pageContent.innerHTML = `<div class="workspace-panel"><p class="workspace-message" id="paymentList" role="status">Loading payments…</p></div>`;
+    const list = document.getElementById("paymentList");
+    try {
+        const payments = await apiRequest(`${API_URL}/payments`);
+        if (!Array.isArray(payments)) throw new Error("Unexpected payments response");
+        if (!payments.length) {
+            list.textContent = "No payment records yet.";
+            return;
+        }
+        const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
+        list.outerHTML = `<div class="table-container"><table class="workspace-table">
+            <thead><tr><th>Customer</th><th>Reference</th><th>Amount</th><th>Status</th><th>Recorded</th></tr></thead>
+            <tbody>${payments.map(payment => `<tr><td><strong>${escapeHtml(payment.customerName)}</strong></td>
+            <td>${escapeHtml(payment.description)}</td><td>${escapeHtml(currency.format(payment.amount))}</td>
+            <td>${workspaceStatus(payment.status)}</td><td>${escapeHtml(formatDate(payment.createdAt))}</td></tr>`).join("")}</tbody>
+        </table></div>`;
+    } catch {
+        list.textContent = "Payment history could not be loaded.";
     }
-
-    // Update page heading
-    if (pageTitle) pageTitle.textContent = "Payments Management";
-
-    if (pageDescription) {
-        pageDescription.textContent = "Manage and track office payments.";
-    }
-
-    // Hide dashboard-only sections
-    if (dashboardCards) dashboardCards.style.display = "none";
-    if (quickActions) quickActions.style.display = "none";
-    if (dateBox) dateBox.style.display = "none";
-
-    // Update only the dynamic page section
-    pageContent.innerHTML = `
-        <div class="content-card">
-            <button
-                type="button"
-                class="back-btn"
-                onclick="openPage('dashboard')"
-            >
-                &#8592; Back to Dashboard
-            </button>
-
-            <h2>Payments Management</h2>
-            <p>Manage and track office payments.</p>
-
-            <div class="stats-container">
-                <div class="stat-card">
-                    <h3>Total Payments</h3>
-                    <p>Coming Soon</p>
-                </div>
-
-                <div class="stat-card">
-                    <h3>Pending Payments</h3>
-                    <p>Coming Soon</p>
-                </div>
-
-                <div class="stat-card">
-                    <h3>Completed Payments</h3>
-                    <p>Coming Soon</p>
-                </div>
-            </div>
-
-            <p>Payment management features will be available soon.</p>
-
-            <button type="button" disabled>
-                Coming Soon
-            </button>
-        </div>
-    `;
 }
+
 // ============================================================
 // ACTIVE MENU
 // ============================================================
 
 function setActiveMenu(page) {
-
-    document.querySelectorAll("[data-page]").forEach(item => {
-
-        item.classList.remove("active");
-
-        if (item.getAttribute("data-page") === page) {
-            item.classList.add("active");
-        }
-
+    document.querySelectorAll(".sidebar [data-page]").forEach(item => {
+        const active = item.dataset.page === page;
+        item.classList.toggle("active", active);
+        if (active) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
     });
-
 }
 
+const overviewModules = [
+    { route: "employees", endpoint: "employees", label: "Active employees", detail: "Employee directory", admin: true, count: rows => rows.filter(row => row.status === "Active").length },
+    { route: "attendance", endpoint: "attendance", label: "Present today", detail: "Attendance records", count: rows => rows.filter(row => row.status === "Present" && formatDate(row.date) === formatDate(new Date())).length },
+    { route: "leave", endpoint: "leaves", label: "Pending leave", detail: "Leave requests", count: rows => rows.filter(row => row.status === "Pending").length },
+    { route: "tasks", endpoint: "tasks", label: "Open tasks", detail: "Task register", count: rows => rows.filter(row => row.status === "Pending" || row.status === "In Progress").length }
+];
 
-// ============================================================
-// DASHBOARD
-// ============================================================
-
+function workspaceStatus(status) {
+    const tone = { Pending:"amber", "In Progress":"blue", Completed:"green", Paid:"green", Failed:"red" }[status] || "neutral";
+    return `<span class="workspace-status ${tone}">${escapeHtml(status || "Unknown")}</span>`;
+}
 
 function showDashboard() {
-    pageTitle.textContent = "Dashboard";
-
-    pageDescription.textContent =
-        "Welcome to Sysacs Technology Private Limited ERP Management System.";
-
-    const dashboardCards = document.getElementById("dashboardCards");
-    const quickActions = document.getElementById("quickActions");
-    const dateBox = document.getElementById("dateBox");
-
-    if (dashboardCards) dashboardCards.style.display = "";
-    if (quickActions) quickActions.style.display = "";
-    if (dateBox) dateBox.style.display = "";
-
+    setActiveMenu("dashboard");
+    pageTitle.textContent = "Operations overview";
+    pageDescription.textContent = "People, attendance and work across your office.";
+    document.getElementById("dateBox").hidden = false;
+    const modules = overviewModules.filter(module => !module.admin || userRole === "Admin");
+    const firstName = employeeName.trim().split(/\s+/)[0] || "there";
     pageContent.innerHTML = `
-        <div class="dashboard-page">
-
-            <div class="welcome-box">
-                <h2>Welcome, ${escapeHtml(employeeName)} 👋</h2>
-                <p>Manage your office activities from one place.</p>
-            </div>
-
-            <div class="dashboard-stats">
-
-                ${
-                    userRole === "Admin"
-                        ? `
-                            <div class="stat-card clickable-card"
-                                 role="button" tabindex="0"
-                                 onclick="openPage('employees')"
-                                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPage('employees')}">
-                                <h3>👥 Total Employees</h3>
-                                <div id="totalEmployees">0</div>
-                            </div>
-                        `
-                        : ""
-                }
-
-                <div class="stat-card clickable-card"
-                     role="button" tabindex="0"
-                     onclick="openPage('attendance')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPage('attendance')}">
-                    <h3>✓ Attendance</h3>
-                    <div id="totalAttendance">0</div>
+        ${demoMode ? '<p class="demo-notice"><strong>Demo workspace</strong> · Fictional records. Browse any module in read-only mode.</p>' : ""}
+        <section class="operations-hero">
+            <div><h2>Welcome, ${escapeHtml(firstName)}.</h2><p>Review the queue and see what needs attention today.</p></div>
+            <button type="button" onclick="openPage('calendar')">Open calendar</button>
+        </section>
+        <section class="operations-metrics" aria-label="Office metrics">
+            ${modules.map(module => `<button type="button" class="operation-metric" onclick="openPage('${module.route}')">
+                <span>${module.label}</span><strong data-metric="${module.endpoint}">…</strong><small>${module.detail}</small>
+            </button>`).join("")}
+        </section>
+        <div class="operations-grid">
+            <section class="workspace-panel">
+                <div class="workspace-panel-header"><h2>Needs attention</h2><button type="button" onclick="openPage('tasks')">View tasks</button></div>
+                <div id="attentionQueue" aria-live="polite"><p class="workspace-message">Loading open work…</p></div>
+            </section>
+            <section class="workspace-panel">
+                <div class="workspace-panel-header"><h2>Shortcuts</h2></div>
+                <div class="workspace-shortcuts">
+                    <button type="button" onclick="openPage('attendance')"><strong>Attendance register</strong><small>View attendance records</small></button>
+                    <button type="button" onclick="openPage('leave')"><strong>Leave requests</strong><small>View requests and status</small></button>
+                    ${userRole === "Admin" ? `<button type="button" onclick="openPage('payroll')"><strong>Payroll register</strong><small>Review salary and payment status</small></button>` : ""}
                 </div>
-
-                <div class="stat-card clickable-card"
-                     role="button" tabindex="0"
-                     onclick="openPage('leave')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPage('leave')}">
-                    <h3>📅 Leave Requests</h3>
-                    <div id="totalLeaves">0</div>
-                </div>
-
-                <div class="stat-card clickable-card"
-                     role="button" tabindex="0"
-                     onclick="openPage('tasks')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPage('tasks')}">
-                    <h3>☑ My Tasks</h3>
-                    <div id="totalTasks">0</div>
-                </div>
-
-            </div>
-
-            <div class="quick-actions">
-                <h2>Quick Actions</h2>
-
-                <div class="quick-action-grid">
-
-                    ${
-                        userRole === "Admin"
-                            ? `
-                                <button class="quick-action-card"
-                                        onclick="openPage('employees')">
-                                    👥 Employees
-                                </button>
-                            `
-                            : ""
-                    }
-
-                    <button class="quick-action-card"
-                            onclick="openPage('attendance')">
-                        🕒 Attendance
-                    </button>
-
-                    <button class="quick-action-card"
-                            onclick="openPage('leave')">
-                        📅 Leave
-                    </button>
-
-                    <button class="quick-action-card"
-                            onclick="openPage('tasks')">
-                        ✅ Tasks
-                    </button>
-
-                    <button class="quick-action-card"
-                            onclick="openPage('payroll')">
-                        💰 Payroll
-                    </button>
-
-                </div>
-            </div>
-
-        </div>
-    `;
-
-    loadDashboardStats();
+            </section>
+        </div>`;
+    loadDashboardStats(modules, document.getElementById("attentionQueue"));
 }
 
+function extractRecords(response, endpoint) {
+    if (Array.isArray(response)) return response;
+    return [response?.data, response?.[endpoint]].find(Array.isArray) || [];
+}
 
-// ============================================================
-// DASHBOARD STATS
-// ============================================================
-
-
-
-async function loadDashboardStats() {
-    const stats = [
-        { key: "attendance", url: `${API_URL}/attendance`, elementId: "totalAttendance" },
-        { key: "leaves", url: `${API_URL}/leaves`, elementId: "totalLeaves" },
-        { key: "tasks", url: `${API_URL}/tasks`, elementId: "totalTasks" }
-    ];
-
-    if (userRole === "Admin") {
-        stats.push({
-            key: "employees",
-            url: `${API_URL}/employees`,
-            elementId: "totalEmployees"
-        });
-    }
-
-    function getCount(response) {
-        if (Array.isArray(response)) return response.length;
-
-        if (typeof response?.count === "number") {
-            return response.count;
+async function loadDashboardStats(modules, queue) {
+    const entries = await Promise.all(modules.map(async module => {
+        const element = pageContent.querySelector(`[data-metric="${module.endpoint}"]`);
+        try {
+            const rows = extractRecords(await apiRequest(`${API_URL}/${module.endpoint}`), module.endpoint);
+            element.textContent = module.count(rows);
+            return [module.endpoint, rows];
+        } catch {
+            element.textContent = "—";
+            element.title = "Data unavailable";
+            return [module.endpoint, null];
         }
+    }));
+    if (!queue.isConnected) return;
 
-        if (typeof response?.total === "number") {
-            return response.total;
-        }
-
-        for (const key of [
-            "data",
-            "employees",
-            "attendance",
-            "leaves",
-            "tasks"
-        ]) {
-            if (Array.isArray(response?.[key])) {
-                return response[key].length;
-            }
-        }
-
-        return 0;
-    }
-
-    await Promise.all(
-        stats.map(async ({ key, url, elementId }) => {
-            const element = document.getElementById(elementId);
-
-            if (!element) {
-                console.error(
-                    `Dashboard element missing: #${elementId}`
-                );
-                return;
-            }
-
-            element.textContent = "...";
-
-            try {
-                const response = await apiRequest(url);
-
-                console.log(`${key} API response:`, response);
-
-                element.textContent = getCount(response);
-            } catch (error) {
-                console.error(`${key} stats failed:`, error);
-                element.textContent = "Error";
-            }
-        })
-    );
+    const { tasks, leaves } = Object.fromEntries(entries);
+    const attention = [
+        ...(tasks || []).filter(task => task.status === "Pending" || task.status === "In Progress").map(task => ({
+            title: task.title, meta: task.assignedTo, date: task.dueDate, status: task.status, route: "tasks"
+        })),
+        ...(leaves || []).filter(leave => leave.status === "Pending").map(leave => ({
+            title: leave.leaveType, meta: leave.employeeId, date: leave.fromDate || leave.startDate, status: leave.status, route: "leave"
+        }))
+    ].sort((first, second) => String(first.date || "").localeCompare(String(second.date || ""))).slice(0, 6);
+    const unavailable = !tasks || !leaves;
+    queue.innerHTML = `
+        ${unavailable ? '<p class="workspace-message">Some work records could not be loaded.</p>' : ""}
+        ${attention.length ? `<div class="table-container"><table class="workspace-table">
+            <thead><tr><th>Item</th><th>Due / starts</th><th>Status</th></tr></thead>
+            <tbody>${attention.map(item => `<tr><td><button type="button" class="queue-link" onclick="openPage('${item.route}')">${escapeHtml(item.title)}</button>
+                <small>${escapeHtml(item.meta)}</small></td><td>${escapeHtml(formatDate(item.date))}</td><td>${workspaceStatus(item.status)}</td></tr>`).join("")}</tbody>
+        </table></div>` : unavailable ? "" : '<p class="workspace-message">No open tasks or pending leave requests.</p>'}
+    `;
 }
 
 // ============================================================
@@ -1615,20 +1482,16 @@ function showLeaveForm() {
 
                         <select id="leaveType">
 
-                            <option value="Casual">
-                                Casual
+                            <option value="Casual Leave">
+                                Casual Leave
                             </option>
 
-                            <option value="Sick">
-                                Sick
+                            <option value="Sick Leave">
+                                Sick Leave
                             </option>
 
-                            <option value="Earned">
-                                Earned
-                            </option>
-
-                            <option value="Other">
-                                Other
+                            <option value="Earned Leave">
+                                Earned Leave
                             </option>
 
                         </select>
@@ -1721,12 +1584,12 @@ async function saveLeave(event) {
                     "leaveType"
                 ).value,
 
-            startDate:
+            fromDate:
                 document.getElementById(
                     "leaveStartDate"
                 ).value,
 
-            endDate:
+            toDate:
                 document.getElementById(
                     "leaveEndDate"
                 ).value,
@@ -1736,6 +1599,15 @@ async function saveLeave(event) {
                     "leaveReason"
                 ).value.trim()
         };
+
+        data.employeeName = employeeName;
+        if (userRole === "Admin" && data.employeeId.toUpperCase() !== employeeId.toUpperCase()) {
+            const employees = extractRecords(await apiRequest(`${API_URL}/employees`), "employees");
+            const employee = employees.find(record => record.employeeId === data.employeeId.toUpperCase());
+            if (!employee) throw new Error("Employee ID was not found.");
+            data.employeeName = employee.name;
+        }
+        if (data.fromDate > data.toDate) throw new Error("End date must be on or after the start date.");
 
         await apiRequest(
             `${API_URL}/leaves`,
@@ -1832,11 +1704,11 @@ async function loadLeaves() {
                                 </td>
 
                                 <td>
-                                    ${formatDate(item.startDate)}
+                                    ${formatDate(item.fromDate || item.startDate)}
                                 </td>
 
                                 <td>
-                                    ${formatDate(item.endDate)}
+                                    ${formatDate(item.toDate || item.endDate)}
                                 </td>
 
                                 <td>
@@ -3282,65 +3154,10 @@ async function showReports() {
     `;
 
     try {
-        const headers = {
-            "employee-id": employeeId
-        };
-
-        // Load all existing ERP data
-        const [
-            employeesResponse,
-            attendanceResponse,
-            leavesResponse,
-            tasksResponse,
-            payrollResponse
-        ] = await Promise.all([
-            fetch(`${API_URL}/employees`, {
-                headers
-            }),
-
-            fetch(`${API_URL}/attendance`, {
-                headers
-            }),
-
-            fetch(`${API_URL}/leaves`, {
-                headers
-            }),
-
-            fetch(`${API_URL}/tasks`, {
-                headers
-            }),
-
-            fetch(`${API_URL}/payroll`, {
-                headers
-            })
-        ]);
-
-        const employeesData = await employeesResponse.json();
-        const attendanceData = await attendanceResponse.json();
-        const leavesData = await leavesResponse.json();
-        const tasksData = await tasksResponse.json();
-        const payrollData = await payrollResponse.json();
-
-        // Extract arrays safely
-        const employees = Array.isArray(employeesData)
-            ? employeesData
-            : employeesData.employees || [];
-
-        const attendance = Array.isArray(attendanceData)
-            ? attendanceData
-            : attendanceData.attendance || [];
-
-        const leaves = Array.isArray(leavesData)
-            ? leavesData
-            : leavesData.leaves || [];
-
-        const tasks = Array.isArray(tasksData)
-            ? tasksData
-            : tasksData.tasks || [];
-
-        const payroll = Array.isArray(payrollData)
-            ? payrollData
-            : payrollData.payroll || payrollData.payrolls || [];
+        const resources = ["employees", "attendance", "leaves", "tasks", "payroll"];
+        const [employees, attendance, leaves, tasks, payroll] = await Promise.all(
+            resources.map(async resource => extractRecords(await apiRequest(`${API_URL}/${resource}`), resource))
+        );
 
         // ====================================================
         // EMPLOYEE SUMMARY
@@ -4204,170 +4021,7 @@ function closeChangePassword() {
 
 
 function showCalendar() {
-
-    pageTitle.textContent = "Calendar";
-
-    pageDescription.textContent =
-        "View and manage your office schedule.";
-
-    pageContent.innerHTML = `
-
-        <div class="calendar-page">
-
-            <div class="calendar-header">
-
-                <div class="calendar-navigation">
-
-                    <button
-                        class="calendar-nav-btn"
-                        onclick="previousMonth()"
-                    >
-                        ‹
-                    </button>
-
-                    <h2 id="calendarMonth"></h2>
-
-                    <button
-                        class="calendar-nav-btn"
-                        onclick="nextMonth()"
-                    >
-                        ›
-                    </button>
-
-                </div>
-
-                <button
-                    class="calendar-today-btn"
-                    onclick="goToToday()"
-                >
-                    Today
-                </button>
-
-            </div>
-
-
-            <div class="calendar-container">
-
-                <div class="calendar-weekdays">
-
-                    <div>Sun</div>
-                    <div>Mon</div>
-                    <div>Tue</div>
-                    <div>Wed</div>
-                    <div>Thu</div>
-                    <div>Fri</div>
-                    <div>Sat</div>
-
-                </div>
-
-                <div
-                    id="calendarDays"
-                    class="calendar-days"
-                ></div>
-
-            </div>
-
-
-            <div class="calendar-events">
-
-                <div class="calendar-events-header">
-
-                    <div>
-
-                        <h3>Upcoming Events</h3>
-
-                        <p>
-                            Your upcoming office activities
-                        </p>
-
-                    </div>
-
-                    <button
-                        class="add-event-btn"
-                        onclick="addCalendarEvent()"
-                    >
-                        + Add Event
-                    </button>
-
-                </div>
-
-
-                <div class="event-list">
-
-                    <div class="calendar-event">
-
-                        <div class="event-date">
-                            <strong>10</strong>
-                            <span>OCT</span>
-                        </div>
-
-                        <div class="event-info">
-
-                            <h4>
-                                Team Meeting
-                            </h4>
-
-                            <p>
-                                10:00 AM · Meeting Room
-                            </p>
-
-                        </div>
-
-                    </div>
-
-
-                    <div class="calendar-event">
-
-                        <div class="event-date">
-                            <strong>15</strong>
-                            <span>OCT</span>
-                        </div>
-
-                        <div class="event-info">
-
-                            <h4>
-                                Project Review
-                            </h4>
-
-                            <p>
-                                02:00 PM · Conference Room
-                            </p>
-
-                        </div>
-
-                    </div>
-
-
-                    <div class="calendar-event">
-
-                        <div class="event-date">
-                            <strong>25</strong>
-                            <span>OCT</span>
-                        </div>
-
-                        <div class="event-info">
-
-                            <h4>
-                                Monthly Meeting
-                            </h4>
-
-                            <p>
-                                11:00 AM · Main Office
-                            </p>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </div>
-
-    `;
-
-    renderCalendar();
+    window.location.href = demoMode ? "calendar.html?demo=1" : "calendar.html";
 }
 
 // ============================================================
@@ -4379,6 +4033,11 @@ if (logoutBtn) {
     logoutBtn.addEventListener(
         "click",
         function () {
+
+            if (demoMode) {
+                window.location.href = "index.html";
+                return;
+            }
 
             const confirmLogout =
                 confirm(
@@ -4394,7 +4053,6 @@ if (logoutBtn) {
             localStorage.removeItem("employeeName");
             localStorage.removeItem("role");
             localStorage.removeItem("token");
-            console.log("Token after logout:", localStorage.getItem("token"));
 
             window.location.href =
                 "index.html";
@@ -4599,12 +4257,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
 });
 
-// Attandance box click event to open calendar page
-document.getElementById("dateBox").addEventListener("click", function () {
-    window.location.href = "calendar.html";
-});
-
-
 // ==========================================
 // CRM FRONTEND MODULES
 // Customers, Leads & Follow-ups
@@ -4621,7 +4273,7 @@ const crmData = {
 // CRM API CONFIGURATION
 // ==========================================
 
-const CRM_API_URL = "http://localhost:5000/api";
+const CRM_API_URL = API_URL;
 
 // ==========================================
 // RENDER CRM PAGE
@@ -4814,7 +4466,7 @@ async function renderCRMPage(page) {
         `;
 
         try {
-            const response = await fetch(config.endpoint);
+            const response = await workspaceFetch(config.endpoint);
             const data = await response.json();
 
             if (!response.ok) {
@@ -4870,7 +4522,7 @@ async function renderCRMPage(page) {
                     deleteButton.disabled = true;
 
                     try {
-                        const deleteResponse = await fetch(
+                        const deleteResponse = await workspaceFetch(
                             `${config.endpoint}/${record._id}`,
                             { method: "DELETE" }
                         );
@@ -4926,7 +4578,7 @@ async function renderCRMPage(page) {
         saveButton.disabled = true;
 
         try {
-            const response = await fetch(config.endpoint, {
+            const response = await workspaceFetch(config.endpoint, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json"

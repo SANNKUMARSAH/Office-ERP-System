@@ -1,120 +1,42 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Office ERP - Login</title>
-
+    <title>Sign in · Office ERP</title>
     <link rel="stylesheet" href="style.css">
 </head>
-
 <body>
-
-    <!-- ==============================
-         LOGIN PAGE
-    =============================== -->
-
-    <div class="login-container">
-
-        <div class="login-box">
-
-            <!-- Logo / Heading -->
-            <div class="login-header">
-
-                <h1>Office ERP</h1>
-
-                <p>Enterprise Management System</p>
-
+    <main class="sign-in">
+        <section class="sign-in-intro" aria-labelledby="intro-title">
+            <a class="entry-brand" href="index.html"><span aria-hidden="true">O</span> Office ERP</a>
+            <div>
+                <h1 id="intro-title">Keep the office running.</h1>
+                <p>Manage people, attendance, approvals and work in one place.</p>
+                <ul><li>Employee records</li><li>Attendance &amp; leave</li><li>Tasks &amp; payroll</li></ul>
             </div>
-
-
-            <!-- Login Form -->
+        </section>
+        <section class="sign-in-form" aria-labelledby="sign-in-title">
+            <h2 id="sign-in-title">Sign in</h2>
+            <p>Use your employee account to open your workspace.</p>
             <form id="loginForm">
-
-                <!-- Employee ID -->
                 <div class="input-group">
-
-                    <label for="employeeId">
-                        Employee ID
-                    </label>
-
-                    <input
-                        type="text"
-                        id="employeeId"
-                        placeholder="Enter Employee ID"
-                        autocomplete="username"
-                        required
-                    >
-
+                    <label for="employeeId">Employee ID</label>
+                    <input id="employeeId" placeholder="Enter employee ID" autocomplete="username" required>
                 </div>
-
-
-                <!-- Password -->
                 <div class="input-group">
-
-                    <label for="password">
-                        Password
-                    </label>
-
-                    <input
-                        type="password"
-                        id="password"
-                        placeholder="Enter Password"
-                        autocomplete="current-password"
-                        required
-                    >
-
+                    <label for="password">Password</label>
+                    <input type="password" id="password" placeholder="Enter password" autocomplete="current-password" required>
                 </div>
-
-
-                <!-- Forgot Password -->
-                <div class="login-options">
-
-                    <a href="#" id="forgotPassword">
-                        Forgot Password?
-                    </a>
-
-                </div>
-
-
-                <!-- Login Button -->
-                <button
-                    type="submit"
-                    class="login-btn"
-                >
-                    Login
-                </button>
-
+                <div class="login-options"><a href="#" id="forgotPassword">Forgot password?</a></div>
+                <button type="submit" class="login-btn">Sign in</button>
             </form>
-
-
-            <!-- Login Information -->
-            <div class="login-footer">
-
-                <p>
-                    Office ERP System
-                </p>
-
-                <small>
-                    Secure Employee Management Portal
-                </small>
-
+            <div class="demo-entry">
+                <a href="dashboard.html?demo=1">Open demo workspace</a>
+                <small>Browse fictional records without signing in.</small>
             </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- ==============================
-         JAVASCRIPT
-    =============================== -->
-
+        </section>
+    </main>
     <script src="script.js"></script>
-
 </body>
-
 </html>

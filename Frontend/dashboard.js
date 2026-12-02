@@ -8,7 +8,7 @@
 
 const demoMode = new URLSearchParams(location.search).get("demo") === "1";
 const token = demoMode ? null : localStorage.getItem("token");
-const API_URL = "http://localhost:5000/api";
+const API_URL = officeApiUrl;
 
 const isLoggedIn = localStorage.getItem("isLoggedIn");
 
@@ -56,11 +56,6 @@ const logoutBtn = document.getElementById("logoutBtn");
 
 if (demoMode) {
     document.body.classList.add("demo-mode");
-    document.addEventListener("submit", event => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        alert("The demo workspace is read-only.");
-    }, true);
     logoutBtn.textContent = "Exit demo";
 }
 
@@ -78,7 +73,7 @@ if (employeeNameElement) {
 }
 
 if (employeeIdElement) {
-    employeeIdElement.textContent = demoMode ? "Read-only demo" : employeeId;
+    employeeIdElement.textContent = demoMode ? "Sample workspace" : employeeId;
 }
 
 if (userAvatar) {
@@ -378,7 +373,7 @@ function showDashboard() {
     const modules = overviewModules.filter(module => !module.admin || userRole === "Admin");
     const firstName = employeeName.trim().split(/\s+/)[0] || "there";
     pageContent.innerHTML = `
-        ${demoMode ? '<p class="demo-notice"><strong>Demo workspace</strong> · Fictional records. Browse any module in read-only mode.</p>' : ""}
+        ${demoMode ? '<p class="demo-notice"><strong>Demo workspace</strong> · Fictional records. Edits are saved in this browser.</p>' : ""}
         <section class="operations-hero">
             <div><h2>Welcome, ${escapeHtml(firstName)}.</h2><p>Review the queue and see what needs attention today.</p></div>
             <button type="button" onclick="openPage('calendar')">Open calendar</button>
@@ -1046,7 +1041,8 @@ function showAttendance() {
 // ATTENDANCE FORM
 // ============================================================
 
-function showAttendanceForm() {
+function showAttendanceForm(id = "") {
+    const record = attendanceRecords.find(item => item._id === id);
 
     const container =
         document.getElementById(
@@ -1057,10 +1053,10 @@ function showAttendanceForm() {
 
         <div class="attendance-form-box">
 
-            <h3>Mark Attendance</h3>
+            <h3>${record ? "Edit Attendance" : "Mark Attendance"}</h3>
 
             <form
-                onsubmit="saveAttendance(event)"
+                onsubmit="saveAttendance(event, '${escapeHtml(id)}')"
             >
 
                 <div class="form-grid">
@@ -1077,6 +1073,8 @@ function showAttendanceForm() {
                                     <input
                                         type="text"
                                         id="attendanceEmployeeId"
+                                        value="${escapeHtml(record?.employeeId || "")}"
+                                        ${record ? "readonly" : ""}
                                         required
                                     >
 
@@ -1098,6 +1096,7 @@ function showAttendanceForm() {
                         <input
                             type="date"
                             id="attendanceDate"
+                            value="${record ? getInputDate(record.date) : ""}"
                             required
                         >
 
@@ -1112,22 +1111,7 @@ function showAttendanceForm() {
                             required
                         >
 
-                            <option value="Present">
-                                Present
-                            </option>
-
-                            <option value="Absent">
-                                Absent
-                            </option>
-
-                            <option value="Late">
-                                Late
-                            </option>
-
-                            <option value="Half Day">
-                                Half Day
-                            </option>
-
+                            ${["Present", "Absent", "Leave"].map(status => `<option value="${status}" ${record?.status === status ? "selected" : ""}>${status}</option>`).join("")}
                         </select>
 
                     </div>
@@ -1164,7 +1148,7 @@ function showAttendanceForm() {
 // SAVE ATTENDANCE
 // ============================================================
 
-async function saveAttendance(event) {
+async function saveAttendance(event, id = "") {
 
     event.preventDefault();
 
@@ -1189,9 +1173,9 @@ async function saveAttendance(event) {
         };
 
         await apiRequest(
-            `${API_URL}/attendance`,
+            id ? `${API_URL}/attendance/${encodeURIComponent(id)}` : `${API_URL}/attendance`,
             {
-                method: "POST",
+                method: id ? "PUT" : "POST",
                 body: JSON.stringify(data)
             }
         );
@@ -1200,6 +1184,7 @@ async function saveAttendance(event) {
             "Attendance saved successfully."
         );
 
+        closeAttendanceForm();
         loadAttendance();
 
     } catch (error) {
@@ -1288,6 +1273,7 @@ async function loadAttendance() {
                                         ? `
                                             <td>
 
+                                                <button type="button" class="edit-btn" onclick="showAttendanceForm('${item._id}')">Edit</button>
                                                 <button
                                                     class="delete-btn"
                                                     onclick="deleteAttendance('${item._id}')"
@@ -1995,7 +1981,6 @@ function showTaskForm(editId = "") {
                             type="text"
                             id="taskAssignedTo"
                             value="${task ? escapeHtml(task.assignedTo) : ""}"
-                            ${task ? "readonly" : ""}
                             required
                         >
 
@@ -2152,6 +2137,7 @@ async function saveTask(event) {
             alert("Task created successfully.");
         }
 
+        closeTaskForm();
         loadTasks();
 
     } catch (error) {
@@ -2195,9 +2181,9 @@ async function loadTasks() {
 
         container.innerHTML = `
 
-            <div class="table-container">
+            <div class="table-container task-register">
 
-                <table>
+                <table class="workspace-table">
 
                     <thead>
 
@@ -2253,69 +2239,15 @@ async function loadTasks() {
                                 </td>
 
                                 <td>
-
-                                    ${
-                                        userRole === "Admin"
-                                            ? `
-                                                <select
-                                                    class="task-status-select"
-                                                    onchange="updateTaskStatus('${task._id}', this.value)"
-                                                >
-
-                                                    <option
-                                                        value="Pending"
-                                                        ${task.status === "Pending" ? "selected" : ""}
-                                                    >
-                                                        Pending
-                                                    </option>
-
-                                                    <option
-                                                        value="In Progress"
-                                                        ${task.status === "In Progress" ? "selected" : ""}
-                                                    >
-                                                        In Progress
-                                                    </option>
-
-                                                    <option
-                                                        value="Completed"
-                                                        ${task.status === "Completed" ? "selected" : ""}
-                                                    >
-                                                        Completed
-                                                    </option>
-
-                                                </select>
-                                            `
-                                            : `
-                                                <select
-                                                    class="task-status-select"
-                                                    onchange="updateTaskStatus('${task._id}', this.value)"
-                                                >
-
-                                                    <option
-                                                        value="Pending"
-                                                        ${task.status === "Pending" ? "selected" : ""}
-                                                    >
-                                                        Pending
-                                                    </option>
-
-                                                    <option
-                                                        value="In Progress"
-                                                        ${task.status === "In Progress" ? "selected" : ""}
-                                                    >
-                                                        In Progress
-                                                    </option>
-
-                                                    <option
-                                                        value="Completed"
-                                                        ${task.status === "Completed" ? "selected" : ""}
-                                                    >
-                                                        Completed
-                                                    </option>
-
-                                                </select>
-                                            `
-                                    }
-
+                                    <div class="task-state">
+                                        ${workspaceStatus(task.status)}
+                                        <select class="task-status-select" aria-label="Update status for ${escapeHtml(task.title)}"
+                                                onchange="updateTaskStatus('${task._id}', this.value)">
+                                            ${["Pending", "In Progress", "Completed"].map(status =>
+                                                `<option value="${status}" ${task.status === status ? "selected" : ""}>${status}</option>`
+                                            ).join("")}
+                                        </select>
+                                    </div>
                                 </td>
 
                                 <td>
@@ -4442,13 +4374,17 @@ async function renderCRMPage(page) {
     const cancelButton = document.getElementById("crmCancelBtn");
 
     const columnCount = config.columns.length + 1;
+    let editingId = null;
 
     addButton.addEventListener("click", () => {
+        editingId = null;
+        form.reset();
         form.hidden = false;
         message.textContent = "";
     });
 
     cancelButton.addEventListener("click", () => {
+        editingId = null;
         form.reset();
         form.hidden = true;
         message.textContent = "";
@@ -4466,14 +4402,7 @@ async function renderCRMPage(page) {
         `;
 
         try {
-            const response = await workspaceFetch(config.endpoint);
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    data.message || "Unable to load records"
-                );
-            }
+            const data = await apiRequest(config.endpoint);
 
             const records = Array.isArray(data)
                 ? data
@@ -4509,6 +4438,20 @@ async function renderCRMPage(page) {
                 });
 
                 const actionCell = document.createElement("td");
+                const editButton = document.createElement("button");
+                editButton.type = "button";
+                editButton.className = "edit-btn";
+                editButton.textContent = "Edit";
+                editButton.addEventListener("click", () => {
+                    editingId = record._id;
+                    for (const field of config.fields) {
+                        const input = form.elements.namedItem(field);
+                        if (input) input.value = field === "date" ? String(record[field] || "").slice(0, 10) : record[field] ?? "";
+                    }
+                    form.hidden = false;
+                    form.elements.namedItem("name").focus();
+                    message.textContent = "";
+                });
                 const deleteButton = document.createElement("button");
 
                 deleteButton.type = "button";
@@ -4522,18 +4465,7 @@ async function renderCRMPage(page) {
                     deleteButton.disabled = true;
 
                     try {
-                        const deleteResponse = await workspaceFetch(
-                            `${config.endpoint}/${record._id}`,
-                            { method: "DELETE" }
-                        );
-
-                        const result = await deleteResponse.json();
-
-                        if (!deleteResponse.ok) {
-                            throw new Error(
-                                result.message || "Delete failed"
-                            );
-                        }
+                        await apiRequest(`${config.endpoint}/${encodeURIComponent(record._id)}`, { method: "DELETE" });
 
                         message.textContent =
                             `${itemName} deleted successfully.`;
@@ -4545,7 +4477,7 @@ async function renderCRMPage(page) {
                     }
                 });
 
-                actionCell.appendChild(deleteButton);
+                actionCell.append(editButton, deleteButton);
                 row.appendChild(actionCell);
                 tableBody.appendChild(row);
             });
@@ -4553,7 +4485,7 @@ async function renderCRMPage(page) {
             tableBody.innerHTML = `
                 <tr>
                     <td colspan="${columnCount}">
-                        Could not load data: ${error.message}
+                        Could not load data: ${escapeHtml(error.message)}
                     </td>
                 </tr>
             `;
@@ -4578,25 +4510,15 @@ async function renderCRMPage(page) {
         saveButton.disabled = true;
 
         try {
-            const response = await workspaceFetch(config.endpoint, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
+            await apiRequest(editingId ? `${config.endpoint}/${encodeURIComponent(editingId)}` : config.endpoint, {
+                method: editingId ? "PUT" : "POST",
                 body: JSON.stringify(record)
             });
-
-            const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    result.message || `Unable to save ${itemName.toLowerCase()}`
-                );
-            }
 
             message.textContent =
                 `${itemName} saved successfully.`;
 
+            editingId = null;
             form.reset();
             form.hidden = true;
 

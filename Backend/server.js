@@ -3,6 +3,7 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
+const path = require("node:path");
 
 const connectDB = require("./config/db");
 const Employee = require("./models/Employee");
@@ -23,10 +24,11 @@ const allowedOrigins = (
     .filter(Boolean);
 
 app.use(
-    cors({
+    (req, res, next) => cors({
         origin: (origin, callback) => {
             // Requests without Origin can include server-to-server clients.
-            if (!origin || allowedOrigins.includes(origin)) {
+            if (!origin || allowedOrigins.includes(origin) ||
+                origin === `https://${req.get("host")}` || origin === `http://${req.get("host")}`) {
                 return callback(null, true);
             }
 
@@ -35,7 +37,7 @@ app.use(
         methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allowedHeaders: ["Content-Type", "Authorization"],
         credentials: false
-    })
+    })(req, res, next)
 );
 
 // Limit request body size.
@@ -88,6 +90,8 @@ app.use("/api/payouts", payoutRoutes);
 // ==========================================
 // NOT FOUND HANDLER
 // ==========================================
+
+app.use(express.static(path.resolve(__dirname, "../Frontend"), { index: false, dotfiles: "deny" }));
 
 app.use((req, res) => {
     res.status(404).json({

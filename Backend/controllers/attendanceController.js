@@ -1,4 +1,10 @@
 const Attendance = require("../models/Attendance");
+const Employee = require("../models/Employee");
+
+function validAttendance(date, status) {
+    return typeof date === "string" && !Number.isNaN(Date.parse(date)) &&
+        ["Present", "Absent", "Leave"].includes(status);
+}
 
 
 // ==========================================
@@ -13,7 +19,7 @@ const createAttendance = async (req, res) => {
             status
         } = req.body;
 
-        if (!employeeId || !date || !status) {
+        if (typeof employeeId !== "string" || !employeeId.trim() || !validAttendance(date, status)) {
             return res.status(400).json({
                 success: false,
                 message: "Employee ID, date and status are required."
@@ -23,7 +29,7 @@ const createAttendance = async (req, res) => {
         // Employee can only create own attendance
         if (
             req.user.role !== "Admin" &&
-            employeeId.toUpperCase() !==
+            employeeId.trim().toUpperCase() !==
             req.user.employeeId.toUpperCase()
         ) {
             return res.status(403).json({
@@ -32,13 +38,12 @@ const createAttendance = async (req, res) => {
             });
         }
 
-const attendance = new Attendance({
-    employeeId: employeeId.toUpperCase(),
-    employeeName: req.user.name,
-    date,
-    status
-});
-        
+        const normalizedId = employeeId.trim().toUpperCase();
+        const employee = normalizedId === req.user.employeeId.toUpperCase()
+            ? req.user : await Employee.findOne({ employeeId: normalizedId });
+        if (!employee) return res.status(404).json({ success: false, message: "Employee ID was not found." });
+
+        const attendance = new Attendance({ employeeId: normalizedId, employeeName: employee.name, date, status });
 
         await attendance.save();
 
@@ -107,6 +112,22 @@ const getAttendance = async (req, res) => {
 // ==========================================
 // DELETE ATTENDANCE
 // ==========================================
+async function updateAttendance(req, res) {
+    const { date, status } = req.body;
+    if (!validAttendance(date, status)) {
+        return res.status(400).json({ success: false, message: "Enter a valid date and attendance status." });
+    }
+
+    try {
+        const attendance = await Attendance.findByIdAndUpdate(req.params.id, { date, status }, { new: true, runValidators: true });
+        if (!attendance) return res.status(404).json({ success: false, message: "Attendance record not found." });
+        return res.json({ success: true, data: attendance });
+    } catch (error) {
+        if (error.name === "CastError") return res.status(400).json({ success: false, message: "Invalid attendance record ID." });
+        return res.status(500).json({ success: false, message: "Unable to update attendance." });
+    }
+}
+
 const deleteAttendance = async (req, res) => {
     try {
 
@@ -155,5 +176,6 @@ const deleteAttendance = async (req, res) => {
 module.exports = {
     createAttendance,
     getAttendance,
+    updateAttendance,
     deleteAttendance
 };

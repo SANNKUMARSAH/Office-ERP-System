@@ -67,7 +67,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .workspace-shortcuts button { text-align:left; border:0; border-bottom:1px solid var(--office-line); background:transparent; color:var(--office-text); padding:11px 0; line-height:1.4; }
 .workspace-shortcuts button:hover strong { color:var(--office-green); text-decoration:underline; }
 .workspace-shortcuts button:last-child { border-bottom:0; }
-.demo-mode :is(.employee-btn,.crm-add-btn,.delete-btn,.approve-btn,.reject-btn,.edit-btn,.task-add-btn,.payroll-add-btn) { display:none; }
 @media(max-width:940px) { .operations-grid { grid-template-columns:1fr; } }
 @media(max-width:520px) {
     .operations-hero { align-items:flex-start; flex-direction:column; gap:10px; }
@@ -76,6 +75,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .page-header { align-items:flex-start; flex-direction:column; gap:8px; }
     .workspace-table th,.workspace-table td { padding-inline:8px; }
 }
-.demo-mode button[onclick*="showEmployeeForm"], .demo-mode button[onclick*="showAttendanceForm"],
-.demo-mode button[onclick*="showLeaveForm"], .demo-mode button[onclick*="showTaskForm"],
-.demo-mode button[onclick*="showPayrollForm"], .demo-mode select[onchange*="updateTaskStatus"] { display:none; }
+
+.task-register { background: #fff; }
+.task-register .workspace-table { min-width: 760px; }
+.task-register td { vertical-align: middle; }
+.task-register td:last-child { white-space: nowrap; }
+.task-state { display: grid; justify-items: start; gap: 6px; }
+.task-state .task-status-select { width: 135px; padding: 5px 7px; border: 1px solid var(--office-line); border-radius: 6px; background: #fff; }

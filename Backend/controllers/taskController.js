@@ -27,7 +27,12 @@ const createTask = async (req, res) => {
             });
         }
 
-        const employeeId = assignedTo.toUpperCase();
+        if (typeof title !== "string" || !title.trim() || typeof assignedTo !== "string" || !assignedTo.trim() ||
+            typeof dueDate !== "string" || Number.isNaN(Date.parse(dueDate)) ||
+            (priority !== undefined && !["Low", "Medium", "High"].includes(priority))) {
+            return res.status(400).json({ success: false, message: "Enter a valid title, employee, due date and priority." });
+        }
+        const employeeId = assignedTo.trim().toUpperCase();
 
         // Check employee exists
         const employee = await Employee.findOne({
@@ -145,57 +150,35 @@ const updateTask = async (req, res) => {
             });
         }
 
-        const {
-            title,
-            description,
-            dueDate,
-            priority,
-            status
-        } = req.body;
+        const { title, description, assignedTo, dueDate, priority, status } = req.body;
+        const editableDetails = [title, description, assignedTo, dueDate, priority];
+        const isAdmin = req.user.role === "Admin";
 
-        if (title !== undefined) {
-            task.title = title;
+        if (!isAdmin && editableDetails.some(value => value !== undefined)) {
+            return res.status(403).json({ success: false, message: "Employees can update task status only." });
         }
-
-        if (description !== undefined) {
-            task.description = description;
+        if (title !== undefined && (typeof title !== "string" || !title.trim()) ||
+            description !== undefined && typeof description !== "string" ||
+            dueDate !== undefined && (typeof dueDate !== "string" || Number.isNaN(Date.parse(dueDate)))) {
+            return res.status(400).json({ success: false, message: "Enter valid task details." });
         }
-
-        if (dueDate !== undefined) {
-            task.dueDate = dueDate;
+        if (priority !== undefined && !["Low", "Medium", "High"].includes(priority)) {
+            return res.status(400).json({ success: false, message: "Invalid priority." });
         }
-
-        if (priority !== undefined) {
-
-            if (
-                !["Low", "Medium", "High"]
-                    .includes(priority)
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Invalid priority."
-                });
+        if (status !== undefined && !["Pending", "In Progress", "Completed"].includes(status)) {
+            return res.status(400).json({ success: false, message: "Invalid task status." });
+        }
+        if (assignedTo !== undefined) {
+            const employeeId = typeof assignedTo === "string" ? assignedTo.trim().toUpperCase() : "";
+            if (!employeeId) return res.status(400).json({ success: false, message: "Assigned employee ID is required." });
+            if (employeeId !== task.assignedTo) {
+                const employee = await Employee.findOne({ employeeId, status: "Active" });
+                if (!employee) return res.status(400).json({ success: false, message: "Select an active employee." });
+                task.assignedTo = employeeId;
             }
-
-            task.priority = priority;
         }
-
-        if (status !== undefined) {
-
-            if (
-                ![
-                    "Pending",
-                    "In Progress",
-                    "Completed"
-                ].includes(status)
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Invalid task status."
-                });
-            }
-
-            task.status = status;
+        for (const [field, value] of Object.entries({ title, description, dueDate, priority, status })) {
+            if (value !== undefined) task[field] = value;
         }
 
         await task.save();

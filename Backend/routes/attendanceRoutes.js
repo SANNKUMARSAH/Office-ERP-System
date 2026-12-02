@@ -3,6 +3,7 @@ const express = require("express");
 const {
     createAttendance,
     getAttendance,
+    updateAttendance,
     deleteAttendance
 } = require("../controllers/attendanceController");
 
@@ -30,6 +31,8 @@ router.get(
     getAttendance
 );
 
+
+router.put("/:id", protect, adminOnly, updateAttendance);
 
 // Admin only
 router.delete(

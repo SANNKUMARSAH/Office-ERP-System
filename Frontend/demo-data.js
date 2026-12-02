@@ -1,4 +1,4 @@
-/* Fictional, read-only data for the browser demo. */
+/* Fictional, browser-local data for the browser demo. */
 const officeDemo = (() => {
     function day(offset) {
         const value = new Date();
@@ -22,7 +22,7 @@ const officeDemo = (() => {
         status: index === 5 ? "Leave" : "Present"
     })));
 
-    const records = {
+    const defaults = {
         employees,
         attendance,
         leaves: [
@@ -58,19 +58,56 @@ const officeDemo = (() => {
         ]
     };
 
+    const storageKey = "office-erp-demo-v1";
+    const rawResources = ["customers", "leads", "followups", "payments"];
+    const editableResources = ["employees", "attendance", "leaves", "tasks", "payroll", "customers", "leads", "followups"];
+    let records = defaults;
+    try {
+        const previous = JSON.parse(localStorage.getItem(storageKey));
+        if (previous && Object.keys(defaults).every(key => Array.isArray(previous[key]))) records = previous;
+    } catch { /* The sample workspace can still start. */ }
+
+    function response(data, status = 200) {
+        return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+    }
+
     function request(url, options) {
         const method = (options.method || "GET").toUpperCase();
-        const [, resource, extra] = new URL(url).pathname.split("/").slice(1);
-        const headers = { "Content-Type": "application/json" };
-        if (method !== "GET") {
-            return new Response(JSON.stringify({ message: "This sample workspace is read-only." }), { status: 403, headers });
-        }
-        if (extra || !Object.hasOwn(records, resource)) {
-            return new Response(JSON.stringify({ message: "This endpoint is unavailable in the demo." }), { status: 404, headers });
-        }
+        const [, resource, id, extra] = new URL(url, location.href).pathname.split("/").slice(1);
+        if (extra || !Object.hasOwn(records, resource)) return response({ message: "This action is unavailable in the demo." }, 404);
         const data = records[resource];
-        const raw = ["customers", "leads", "followups", "payments"].includes(resource);
-        return new Response(JSON.stringify(raw ? data : { success: true, data }), { headers });
+        if (method === "GET" && !id) return response(rawResources.includes(resource) ? data : { success: true, data });
+        if (!editableResources.includes(resource)) return response({ message: "This register is read-only." }, 403);
+        const index = data.findIndex(row => row._id === id);
+        if (id && index < 0) return response({ message: "Record not found." }, 404);
+        const next = structuredClone(records);
+        try {
+            if (method === "DELETE" && id) {
+                next[resource].splice(index, 1);
+            } else if ((method === "POST" && !id) || (method === "PUT" && id)) {
+                const updates = JSON.parse(options.body || "{}");
+                delete updates.password;
+                delete updates._id;
+                if (resource === "tasks" && updates.assignedTo) {
+                    updates.assignedTo = updates.assignedTo.trim().toUpperCase();
+                    if (!records.employees.some(employee => employee.employeeId === updates.assignedTo && employee.status === "Active")) {
+                        return response({ message: "Select an active employee." }, 400);
+                    }
+                }
+                const record = { ...(id ? data[index] : {}), ...updates, _id: id || crypto.randomUUID() };
+                if (!id && resource === "leaves") record.status = "Pending";
+                if (!id && resource === "tasks") record.status = "Pending";
+                if (id) next[resource][index] = record;
+                else next[resource].unshift(record);
+            } else {
+                return response({ message: "This action is unavailable in the demo." }, 405);
+            }
+            localStorage.setItem(storageKey, JSON.stringify(next));
+            records = next;
+            return response({ success: true, message: "Demo changes saved." });
+        } catch {
+            return response({ message: "Changes could not be saved in this browser." }, 400);
+        }
     }
 
     return { request };

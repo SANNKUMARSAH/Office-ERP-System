@@ -5,7 +5,7 @@
 // OFFICE ERP - PAYROLL MANAGEMENT
 // ==========================================
 
-const API_URL = "http://localhost:5000/api";
+const API_URL = officeApiUrl;
 
 // Login information from existing ERP login
 const token = localStorage.getItem("token") ||

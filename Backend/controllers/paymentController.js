@@ -2,14 +2,17 @@ const crypto = require("crypto");
 const Razorpay = require("razorpay");
 const Payment = require("../models/Payment");
 
-const razorpay = new Razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID,
-    key_secret: process.env.RAZORPAY_KEY_SECRET
-});
+function paymentClient() {
+    const { RAZORPAY_KEY_ID: key_id, RAZORPAY_KEY_SECRET: key_secret } = process.env;
+    return key_id && key_secret ? new Razorpay({ key_id, key_secret }) : null;
+}
 
 // CREATE CUSTOMER PAYMENT ORDER
 const createPaymentOrder = async (req, res) => {
     try {
+        const razorpay = paymentClient();
+        if (!razorpay) return res.status(503).json({ message: "Payment processing is not configured." });
+
         const { customerName, customerEmail, amount, description } = req.body;
 
         if (
@@ -71,6 +74,9 @@ const createPaymentOrder = async (req, res) => {
 // VERIFY CUSTOMER PAYMENT
 const verifyPayment = async (req, res) => {
     try {
+        const razorpay = paymentClient();
+        if (!razorpay) return res.status(503).json({ message: "Payment processing is not configured." });
+
         const {
             razorpay_order_id,
             razorpay_payment_id,

@@ -50,7 +50,7 @@ if (loginForm) {
         try {
 
             const response = await fetch(
-                "http://localhost:5000/api/auth/login",
+                `${officeApiUrl}/auth/login`,
                 {
                     method: "POST",
 
@@ -171,7 +171,7 @@ if (loginForm) {
 
 
             alert(
-                "Backend connection failed. Please start the backend."
+                "Sign-in is unavailable. Check the ERP server or open the demo workspace."
             );
 
         }
